@@ -26,6 +26,23 @@ void array_select_init(array_select_t *s,
     s->frames_since_switch = min_dwell_frames;
 }
 
+void array_select_set_acquisition(array_select_t *s,
+                                  unsigned idle_frames,
+                                  float alpha,
+                                  float margin,
+                                  unsigned confirm_frames,
+                                  unsigned valid_frames)
+{
+    s->acq_idle_frames = idle_frames;
+    s->acq_alpha = alpha;
+    s->acq_margin = margin;
+    s->acq_confirm_frames = confirm_frames ? confirm_frames : 1;
+    s->acq_valid_frames = valid_frames;
+    s->acq_remaining = 0;
+    /* Treat start-up as "after silence" so the first talker is acquired fast. */
+    s->idle_count = idle_frames;
+}
+
 void array_select_force(array_select_t *s, unsigned selected)
 {
     if (selected < s->num_candidates && selected != s->selected) {
@@ -45,8 +62,29 @@ int array_select_update(array_select_t *s, const float *raw_scores, int valid)
     if (!valid) {
         s->challenger = s->selected;
         s->confirm_count = 0;
+        if (s->idle_count < UINT32_MAX) {
+            s->idle_count++;
+        }
         return 0;
     }
+
+    if (s->acq_idle_frames && s->idle_count >= s->acq_idle_frames) {
+        /* New talk spurt after silence: the old scores describe whoever
+         * spoke last, not necessarily this talker. */
+        s->scores_valid = 0;
+        s->acq_remaining = s->acq_valid_frames;
+        s->acq_count++;
+    }
+    s->idle_count = 0;
+
+    const int acquiring = s->acq_remaining > 0;
+    if (acquiring) {
+        s->acq_remaining--;
+    }
+    const float alpha = acquiring ? s->acq_alpha : s->alpha;
+    const float margin = acquiring ? s->acq_margin : s->margin;
+    const unsigned confirm_frames = acquiring ? s->acq_confirm_frames : s->confirm_frames;
+    const unsigned min_dwell_frames = acquiring ? 0 : s->min_dwell_frames;
 
     if (!s->scores_valid) {
         for (unsigned i = 0; i < s->num_candidates; i++) {
@@ -55,7 +93,7 @@ int array_select_update(array_select_t *s, const float *raw_scores, int valid)
         s->scores_valid = 1;
     } else {
         for (unsigned i = 0; i < s->num_candidates; i++) {
-            s->score[i] = s->alpha * s->score[i] + (1.0f - s->alpha) * raw_scores[i];
+            s->score[i] = alpha * s->score[i] + (1.0f - alpha) * raw_scores[i];
         }
     }
 
@@ -66,7 +104,7 @@ int array_select_update(array_select_t *s, const float *raw_scores, int valid)
         }
     }
 
-    if (best == s->selected || s->score[best] < s->score[s->selected] + s->margin) {
+    if (best == s->selected || s->score[best] < s->score[s->selected] + margin) {
         s->confirm_count = 0;
         s->challenger = s->selected;
         return 0;
@@ -80,8 +118,8 @@ int array_select_update(array_select_t *s, const float *raw_scores, int valid)
     }
     s->confirm_count++;
 
-    if (s->confirm_count >= s->confirm_frames &&
-        s->frames_since_switch >= s->min_dwell_frames) {
+    if (s->confirm_count >= confirm_frames &&
+        s->frames_since_switch >= min_dwell_frames) {
         s->selected = best;
         s->confirm_count = 0;
         s->frames_since_switch = 0;

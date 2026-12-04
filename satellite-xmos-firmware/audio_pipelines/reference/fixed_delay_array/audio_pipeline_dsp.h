@@ -57,6 +57,29 @@
 #ifndef appconfARRAY_DEV_BYPASS_IC
 #define appconfARRAY_DEV_BYPASS_IC 0
 #endif
+/* Beam steering latency (see array_config.h). Both default on in beam builds. */
+#ifndef appconfARRAY_FAST_ACQUISITION
+#define appconfARRAY_FAST_ACQUISITION 1
+#endif
+#ifndef appconfARRAY_STEER_GATE_FAST
+#define appconfARRAY_STEER_GATE_FAST 1
+#endif
+
+/* I2S lane 1 (wake word). ARRAY_WW_LANE_OMNI is a candidate under evaluation. */
+#ifndef appconfARRAY_WW_LANE
+#define appconfARRAY_WW_LANE ARRAY_WW_LANE_FRONTEND
+#endif
+#if appconfARRAY_WW_LANE != ARRAY_WW_LANE_FRONTEND && appconfARRAY_WW_LANE != ARRAY_WW_LANE_OMNI
+#error "invalid appconfARRAY_WW_LANE"
+#endif
+/* Lane 1 level contract. The fixed x10 microphone gain (main.c, +20 dB, added
+ * after v1.0.3) reaches lane 1 unchanged because lane 1 has no AGC, so the
+ * ESPHome micro_wake_word gain_factor tuned for v1.0.3 then has 20 dB less
+ * headroom before its int16 clamp. 1 = scale lane 1 by 1/10 (v1.0.3 level). */
+#ifndef appconfARRAY_WW_LANE_STOCK_LEVEL
+#define appconfARRAY_WW_LANE_STOCK_LEVEL 0
+#endif
+
 _Static_assert(appconfARRAY_DEV_FIXED_BEAM >= -1 &&
                appconfARRAY_DEV_FIXED_BEAM < ARRAY_BEAM_COUNT, "invalid fixed beam index");
 
@@ -141,9 +164,48 @@ static inline void array_process_ns_frame(ns_state_t *state, frame_data_t *frame
     ns_process_frame(state, ns_output, frame->samples[0]);
     memcpy(frame->samples[0], ns_output, sizeof(ns_output));
 #endif
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_FRONTEND
     /* I2S lane 1 always needs pre-AGC microphone audio. Never leave the
      * right speaker reference in this slot, even when NS is bypassed. */
     memcpy(frame->aec_reference_audio_samples[1], frame->samples[0], sizeof(frame->samples[0]));
+#endif
+}
+
+/* Mean of the four AEC residuals, written to the lane 1 slot. Call before the
+ * front end overwrites samples[0]. The >> 2 keeps headroom for coherent sums. */
+static inline void array_ww_lane_omni_capture(frame_data_t *frame)
+{
+    for (unsigned i = 0; i < ARRAY_FRAME_ADVANCE; i++) {
+        int64_t acc = 0;
+        for (unsigned m = 0; m < ARRAY_MIC_COUNT; m++) {
+            acc += frame->samples[m][i];
+        }
+        frame->aec_reference_audio_samples[1][i] = (int32_t)(acc >> 2);
+    }
+}
+
+/* Lane 1 x 1/10 with rounding (0x1999999A = 2^32 / 10). */
+static inline void array_ww_lane_stock_level(int32_t *lane)
+{
+    for (unsigned i = 0; i < ARRAY_FRAME_ADVANCE; i++) {
+        lane[i] = (int32_t)(((int64_t)lane[i] * 0x1999999A + 0x80000000LL) >> 32);
+    }
+}
+
+/* Finish I2S lane 1 after array_process_ns_frame(): the omni lane gets its
+ * own NS (ww_state, unused otherwise), then the optional level contract. */
+static inline void array_finish_ww_lane(ns_state_t *ww_state, frame_data_t *frame)
+{
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI && !appconfAUDIO_PIPELINE_SKIP_NS
+    int32_t DWORD_ALIGNED ww_ns[ARRAY_FRAME_ADVANCE];
+    ns_process_frame(ww_state, ww_ns, frame->aec_reference_audio_samples[1]);
+    memcpy(frame->aec_reference_audio_samples[1], ww_ns, sizeof(ww_ns));
+#else
+    (void)ww_state;
+#endif
+#if appconfARRAY_WW_LANE_STOCK_LEVEL
+    array_ww_lane_stock_level(frame->aec_reference_audio_samples[1]);
+#endif
 }
 
 typedef struct aec_ctx {

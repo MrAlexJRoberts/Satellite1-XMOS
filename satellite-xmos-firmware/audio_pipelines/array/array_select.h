@@ -29,7 +29,19 @@ typedef struct {
     float    margin;           /* score units */
     unsigned confirm_frames;
     unsigned min_dwell_frames;
+
+    /* Fast initial acquisition (disabled when acq_idle_frames == 0). */
+    unsigned acq_idle_frames;  /* invalid frames that end a talk spurt */
+    float    acq_alpha;
+    float    acq_margin;
+    unsigned acq_confirm_frames;
+    unsigned acq_valid_frames; /* valid frames the fast parameters last */
+    unsigned idle_count;       /* consecutive invalid frames */
+    unsigned acq_remaining;    /* valid frames left in the current acquisition */
+    uint32_t acq_count;        /* acquisitions started (diagnostics) */
 } array_select_t;
+
+#define ARRAY_SELECT_HAS_ACQUISITION 1
 
 void array_select_init(array_select_t *s,
                        unsigned num_candidates,
@@ -43,6 +55,20 @@ void array_select_init(array_select_t *s,
  * An invalid frame clears pending confirmation, holds scores and selection,
  * and still advances the dwell counter. Returns 1 on a selection change. */
 int array_select_update(array_select_t *s, const float *raw_scores, int valid);
+
+/* Enable fast initial acquisition. After idle_frames consecutive invalid
+ * frames (no speech), the next valid frame starts a new acquisition: the
+ * smoothed scores, which still describe the previous talker, are discarded
+ * and re-seeded from that frame, and for the next valid_frames valid frames
+ * the selector uses alpha/margin/confirm_frames and no dwell requirement.
+ * It then reverts to the normal tracking parameters. idle_frames == 0
+ * disables acquisition (the default after array_select_init()). */
+void array_select_set_acquisition(array_select_t *s,
+                                  unsigned idle_frames,
+                                  float alpha,
+                                  float margin,
+                                  unsigned confirm_frames,
+                                  unsigned valid_frames);
 
 /* Force a selection (e.g. a compile-time or host-requested override). */
 void array_select_force(array_select_t *s, unsigned selected);

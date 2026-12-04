@@ -68,6 +68,7 @@ if(ENABLE_ALL_FFVA_PIPELINES)
         empty
         fixed_delay_4mic
         fixed_delay_4mic_bf
+        fixed_delay_4mic_bf_wwomni
     )
 
     set(FFVA_PIPELINES_UA
@@ -83,6 +84,7 @@ else()
         bypass
         fixed_delay_4mic
         fixed_delay_4mic_bf
+        fixed_delay_4mic_bf_wwomni
     )
 
     set(FFVA_PIPELINES_UA

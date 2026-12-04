@@ -348,6 +348,74 @@ static void test_selector(void)
     CHECK(array_select_update(&t, a, 1) && t.selected == 1, "failed to confirm after silence");
 }
 
+/* Fast initial acquisition: a new talk spurt after silence must not inherit
+ * the previous talker's scores or wait for the tracking hysteresis, while
+ * gaps shorter than the idle period and the tracking phase keep it. */
+static void test_selector_acquisition(void)
+{
+    printf("selector fast acquisition\n");
+    array_select_t s;
+    float old_talker[ARRAY_BEAM_COUNT] = { 0 }, new_talker[ARRAY_BEAM_COUNT] = { 0 };
+    old_talker[2] = 6.0f;                      /* previous talker on beam 2 */
+    new_talker[2] = 0.0f; new_talker[6] = 2.0f; /* next talker on beam 6, 2 dB clear */
+
+    /* Reference: tracking parameters only. A 2 dB challenger needs the
+     * smoothed scores to cross over first and then the 10-frame confirmation. */
+    array_select_init(&s, ARRAY_BEAM_COUNT, 0, ARRAY_SELECT_SMOOTH_ALPHA, ARRAY_BEAM_SWITCH_MARGIN_DB,
+                      ARRAY_SELECT_CONFIRM_FRAMES, ARRAY_SELECT_MIN_DWELL_FRAMES);
+    for (int i = 0; i < 60; i++) array_select_update(&s, old_talker, 1);
+    CHECK(s.selected == 2, "tracking did not lock on the first talker");
+    for (int i = 0; i < 100; i++) array_select_update(&s, old_talker, 0);
+    int frames_slow = -1;
+    for (int i = 0; i < 200 && frames_slow < 0; i++) {
+        if (array_select_update(&s, new_talker, 1)) frames_slow = i + 1;
+    }
+
+    array_select_init(&s, ARRAY_BEAM_COUNT, 0, ARRAY_SELECT_SMOOTH_ALPHA, ARRAY_BEAM_SWITCH_MARGIN_DB,
+                      ARRAY_SELECT_CONFIRM_FRAMES, ARRAY_SELECT_MIN_DWELL_FRAMES);
+    array_select_set_acquisition(&s, ARRAY_ACQ_IDLE_FRAMES, ARRAY_ACQ_SMOOTH_ALPHA, ARRAY_ACQ_MARGIN_DB,
+                                 ARRAY_ACQ_CONFIRM_FRAMES, ARRAY_ACQ_VALID_FRAMES);
+    /* Start-up counts as after silence: the first talker is acquired fast. */
+    int frames_first = -1;
+    for (int i = 0; i < 60; i++) {
+        if (array_select_update(&s, old_talker, 1) && frames_first < 0) frames_first = i + 1;
+    }
+    CHECK(s.selected == 2 && frames_first == ARRAY_ACQ_CONFIRM_FRAMES,
+          "first talker acquired after %d frames", frames_first);
+    CHECK(s.acq_count == 1, "start-up acquisition not counted");
+
+    /* Silence longer than the idle period, then a new talker. */
+    for (int i = 0; i < ARRAY_ACQ_IDLE_FRAMES; i++) array_select_update(&s, old_talker, 0);
+    int frames_fast = -1;
+    for (int i = 0; i < 200 && frames_fast < 0; i++) {
+        if (array_select_update(&s, new_talker, 1)) frames_fast = i + 1;
+    }
+    printf("  new talker after silence: %d gated frames with acquisition, %d without\n", frames_fast, frames_slow);
+    CHECK(frames_fast == ARRAY_ACQ_CONFIRM_FRAMES, "acquisition took %d frames", frames_fast);
+    CHECK(frames_slow > 2 * ARRAY_SELECT_CONFIRM_FRAMES, "reference case unexpectedly fast (%d)", frames_slow);
+    CHECK(s.selected == 6 && s.acq_count == 2, "second acquisition not taken");
+
+    /* Within a talk spurt (gap shorter than the idle period) and after the
+     * acquisition window, a challenger is held to the tracking hysteresis. */
+    for (int i = 0; i < ARRAY_ACQ_VALID_FRAMES + ARRAY_SELECT_MIN_DWELL_FRAMES; i++) {
+        array_select_update(&s, new_talker, 1);
+    }
+    for (int i = 0; i < ARRAY_ACQ_IDLE_FRAMES - 1; i++) array_select_update(&s, new_talker, 0);
+    CHECK(s.acq_remaining == 0, "acquisition window still open");
+    int switched_early = 0;
+    for (int i = 0; i < ARRAY_ACQ_CONFIRM_FRAMES + 1; i++) switched_early |= array_select_update(&s, old_talker, 1);
+    CHECK(!switched_early && s.selected == 6, "short gap re-armed acquisition");
+    CHECK(s.acq_count == 2, "short gap counted as an acquisition");
+
+    /* Disabled (idle_frames 0) is the original selector. */
+    array_select_set_acquisition(&s, 0, ARRAY_ACQ_SMOOTH_ALPHA, ARRAY_ACQ_MARGIN_DB, ARRAY_ACQ_CONFIRM_FRAMES,
+                                 ARRAY_ACQ_VALID_FRAMES);
+    for (int i = 0; i < 1000; i++) array_select_update(&s, old_talker, 0);
+    const uint32_t before = s.acq_count;
+    array_select_update(&s, new_talker, 1);
+    CHECK(s.acq_count == before && s.acq_remaining == 0, "disabled acquisition still triggered");
+}
+
 static void test_crossfade_reference_stats(void)
 {
     printf("crossfade, reference mix, statistics\n");
@@ -407,6 +475,7 @@ int main(void)
     test_beam_selection_energy();
     test_naive_average_vs_das();
     test_selector();
+    test_selector_acquisition();
     test_crossfade_reference_stats();
     printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;

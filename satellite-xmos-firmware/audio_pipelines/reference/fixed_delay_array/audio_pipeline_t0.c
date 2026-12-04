@@ -85,6 +85,9 @@
 static ic_stage_ctx_t DWORD_ALIGNED ic_stage_state[AP_IC_PATHS] = {};
 static vnr_pred_stage_ctx_t DWORD_ALIGNED vnr_pred_stage_state[AP_IC_PATHS] = {};
 static ns_stage_ctx_t DWORD_ALIGNED ns_stage_state = {};
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI
+static ns_stage_ctx_t DWORD_ALIGNED ns_ww_stage_state = {};   /* lane 1 has its own NS */
+#endif
 static agc_stage_ctx_t DWORD_ALIGNED agc_stage_state = {};
 
 static array_select_t selector;
@@ -255,6 +258,11 @@ static void stage_frontend_and_ic(frame_data_t *frame_data)
     array_stats_update(&raw_stats, (const int32_t (*)[ARRAY_FRAME_ADVANCE])frame_data->mic_samples_passthrough);
     array_stats_update(&aec_stats, (const int32_t (*)[ARRAY_FRAME_ADVANCE])frame_data->samples);
 
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI
+    /* Lane 1 from all four AEC residuals, before the IC overwrites samples[0]. */
+    array_ww_lane_omni_capture(frame_data);
+#endif
+
 #if appconfARRAY_DEV_TAP
     {
         uint8_t m, a, b;
@@ -354,7 +362,14 @@ static void stage_frontend_and_ic(frame_data_t *frame_data)
     float_s32_t agc_vnr_threshold = f32_to_float_s32(VNR_AGC_THRESHOLD);
     frame_data->vnr_pred_flag = float_s32_gt(selected_vnr, agc_vnr_threshold);
 #if appconfARRAY_FRONTEND_MODE == ARRAY_FRONTEND_BEAM && appconfARRAY_DEV_FIXED_BEAM < 0
+#if appconfARRAY_STEER_GATE_FAST
+    /* Fast output VNR: follows a speech onset within a few frames instead of
+     * the ~0.3 s the IC-rate smoothing needs. The AGC gate stays as it was. */
+    prev_frame_speech = float_s32_gt(vnr_pred_stage_state[0].vnr_pred_state.output_vnr_fast,
+                                     f32_to_float_s32(ARRAY_STEER_VNR_THRESHOLD));
+#else
     prev_frame_speech = frame_data->vnr_pred_flag;
+#endif
 #endif
 
     memcpy(frame_data->samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));
@@ -392,6 +407,11 @@ static void stage_ns(frame_data_t *frame_data)
 {
     const uint32_t t_start = get_reference_time();
     array_process_ns_frame(&ns_stage_state.state, frame_data);
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI
+    array_finish_ww_lane(&ns_ww_stage_state.state, frame_data);
+#else
+    array_finish_ww_lane(NULL, frame_data);
+#endif
     const uint32_t ticks = get_reference_time() - t_start;
     if (ticks > ns_ticks_max) ns_ticks_max = ticks;
     if (ticks > AP_FRAME_TICKS) late_stage_misses++;
@@ -471,12 +491,19 @@ static void initialize_pipeline_stages(void)
                       appconfARRAY_DEV_FIXED_BEAM < 0 ? 0 : appconfARRAY_DEV_FIXED_BEAM,
                       ARRAY_SELECT_SMOOTH_ALPHA, ARRAY_BEAM_SWITCH_MARGIN_DB,
                       ARRAY_SELECT_CONFIRM_FRAMES, ARRAY_SELECT_MIN_DWELL_FRAMES);
+#if appconfARRAY_FAST_ACQUISITION && appconfARRAY_DEV_FIXED_BEAM < 0
+    array_select_set_acquisition(&selector, ARRAY_ACQ_IDLE_FRAMES, ARRAY_ACQ_SMOOTH_ALPHA,
+                                 ARRAY_ACQ_MARGIN_DB, ARRAY_ACQ_CONFIRM_FRAMES, ARRAY_ACQ_VALID_FRAMES);
+#endif
 #endif
 
     array_stats_init(&raw_stats, ARRAY_MIC_COUNT);
     array_stats_init(&aec_stats, ARRAY_MIC_COUNT);
 
     ns_init(&ns_stage_state.state);
+#if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI
+    ns_init(&ns_ww_stage_state.state);
+#endif
 
     agc_init(&agc_stage_state.state, &AGC_PROFILE_ASR);
     agc_stage_state.md.aec_ref_power = AGC_META_DATA_NO_AEC;

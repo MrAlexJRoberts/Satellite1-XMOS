@@ -112,6 +112,21 @@
 #define ARRAY_SELECT_CONFIRM_FRAMES      (10)      /* 150 ms */
 #define ARRAY_SELECT_MIN_DWELL_FRAMES    (34)      /* ~0.5 s */
 
+/* Fast initial acquisition (beam builds, appconfARRAY_FAST_ACQUISITION).
+ * The tracking values above need ~0.3 s of gated speech plus 150 ms of
+ * confirmation, and start from scores left by the previous talker, so a
+ * short command from a new direction was heard on the old beam throughout.
+ * After ARRAY_ACQ_IDLE_FRAMES without steering speech, the next talk spurt
+ * re-seeds the scores and uses these values for ARRAY_ACQ_VALID_FRAMES
+ * gated frames, then tracking resumes. */
+#define ARRAY_ACQ_IDLE_FRAMES            (40)      /* 0.6 s without speech ends a spurt */
+#define ARRAY_ACQ_SMOOTH_ALPHA           (0.70f)
+#define ARRAY_ACQ_MARGIN_DB              (1.0f)
+#define ARRAY_ACQ_CONFIRM_FRAMES         (3)       /* 45 ms */
+#define ARRAY_ACQ_VALID_FRAMES           (20)      /* 0.3 s of speech */
+/* Steering gate on the fast output VNR (appconfARRAY_STEER_GATE_FAST). */
+#define ARRAY_STEER_VNR_THRESHOLD        (0.5f)
+
 /* ---------------------------------------------------------------------------
  * Front-end modes (appconfARRAY_FRONTEND_MODE), reference mixes
  * (appconfARRAY_REF_MIX) and development audio taps.
@@ -132,6 +147,10 @@
 #define ARRAY_TAP_AEC               (2)   /* lanes = AEC outputs a, b */
 #define ARRAY_TAP_FRONTEND          (3)   /* lane 0 = front-end output (before NS), lane 1 = final output */
 #define ARRAY_TAP_BEAMS             (4)   /* lanes = beams a, b (beam builds) */
+
+/* Source of I2S lane 1 (micro wake word), appconfARRAY_WW_LANE. */
+#define ARRAY_WW_LANE_FRONTEND      (0)   /* steered front end after NS (Nov 25 / develop behaviour) */
+#define ARRAY_WW_LANE_OMNI          (1)   /* mean of the four AEC residuals, own NS; no steering, no IC */
 
 /* ---------------------------------------------------------------------------
  * Statistics.

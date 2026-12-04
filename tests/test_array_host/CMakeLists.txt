@@ -161,14 +161,27 @@ if(FW_CHECK_AVAILABLE)
     target_compile_definitions(fw_check_t0_beam_ab PRIVATE
         appconfARRAY_DEV_FIXED_BEAM=3 appconfARRAY_DEV_BYPASS_IC=1 appconfAUDIO_PIPELINE_SKIP_NS=1)
 
+    # Wake-word lane candidates: omni lane with its own NS, v1.0.3 level contract.
+    add_fw_check(fw_check_t0_beam_ww_omni 0 2 0)
+    target_compile_definitions(fw_check_t0_beam_ww_omni PRIVATE
+        appconfARRAY_WW_LANE=1 appconfARRAY_WW_LANE_STOCK_LEVEL=1)
+    add_fw_check(fw_check_t0_beam_slow_steer 0 2 0)
+    target_compile_definitions(fw_check_t0_beam_slow_steer PRIVATE
+        appconfARRAY_FAST_ACQUISITION=0 appconfARRAY_STEER_GATE_FAST=0)
+
     foreach(SKIP_NS IN ITEMS 0 1)
-        set(NAME test_array_ns_routing_${SKIP_NS})
-        add_executable(${NAME} test_array_ns_routing.c)
-        target_include_directories(${NAME} PRIVATE ${FW_CHECK_INCLUDES})
-        target_compile_definitions(${NAME} PRIVATE ${FW_CHECK_DEFS}
-            THIS_XCORE_TILE=0 appconfARRAY_FRONTEND_MODE=2 appconfAUDIO_PIPELINE_SKIP_NS=${SKIP_NS})
-        target_compile_options(${NAME} PRIVATE ${FW_CHECK_FLAGS})
-        add_test(NAME ${NAME} COMMAND ${NAME})
+      foreach(WW IN ITEMS 0 1)
+        foreach(LVL IN ITEMS 0 1)
+          set(NAME test_array_ns_routing_ns${SKIP_NS}_ww${WW}_lvl${LVL})
+          add_executable(${NAME} test_array_ns_routing.c)
+          target_include_directories(${NAME} PRIVATE ${FW_CHECK_INCLUDES})
+          target_compile_definitions(${NAME} PRIVATE ${FW_CHECK_DEFS}
+              THIS_XCORE_TILE=0 appconfARRAY_FRONTEND_MODE=2 appconfAUDIO_PIPELINE_SKIP_NS=${SKIP_NS}
+              appconfARRAY_WW_LANE=${WW} appconfARRAY_WW_LANE_STOCK_LEVEL=${LVL})
+          target_compile_options(${NAME} PRIVATE ${FW_CHECK_FLAGS})
+          add_test(NAME ${NAME} COMMAND ${NAME})
+        endforeach()
+      endforeach()
     endforeach()
 
     add_library(app_conf_check_2mic OBJECT test_app_conf_equivalence.c)
