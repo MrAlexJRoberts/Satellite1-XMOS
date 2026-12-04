@@ -1,0 +1,7 @@
+deps/
+build/
+tmp/
+mww/obj/
+mww/fobj/
+mww/mww_run
+__pycache__/
