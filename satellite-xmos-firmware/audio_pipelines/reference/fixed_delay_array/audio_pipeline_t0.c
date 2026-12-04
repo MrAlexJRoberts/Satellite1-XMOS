@@ -507,12 +507,12 @@ static void initialize_pipeline_stages(void)
 
     {
         /* Lane 0 keeps its overall gain range when the input gain moves behind
-         * the front end (appconfARRAY_OUTPUT_GAIN); identical to the ASR
+         * the front end (appconfARRAY_AGC_GAIN_SCALE); identical to the ASR
          * profile otherwise. */
         agc_config_t agc_config = AGC_PROFILE_ASR;
-#if appconfARRAY_OUTPUT_GAIN != 1
-        agc_config.gain = f32_to_float_s32(float_s32_to_float(agc_config.gain) * appconfARRAY_OUTPUT_GAIN);
-        agc_config.max_gain = f32_to_float_s32(float_s32_to_float(agc_config.max_gain) * appconfARRAY_OUTPUT_GAIN);
+#if appconfARRAY_AGC_GAIN_SCALE != 1
+        agc_config.gain = f32_to_float_s32(float_s32_to_float(agc_config.gain) * appconfARRAY_AGC_GAIN_SCALE);
+        agc_config.max_gain = f32_to_float_s32(float_s32_to_float(agc_config.max_gain) * appconfARRAY_AGC_GAIN_SCALE);
 #endif
         agc_init(&agc_stage_state.state, &agc_config);
     }

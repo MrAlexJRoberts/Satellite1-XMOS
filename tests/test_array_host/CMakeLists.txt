@@ -164,7 +164,7 @@ if(FW_CHECK_AVAILABLE)
     # Wake-word lane candidate (omni lane with its own NS) with front-end headroom.
     add_fw_check(fw_check_t0_beam_ww_omni 0 2 0)
     target_compile_definitions(fw_check_t0_beam_ww_omni PRIVATE
-        appconfARRAY_WW_LANE=1 appconfMIC_INPUT_GAIN=1 appconfARRAY_OUTPUT_GAIN=10)
+        appconfARRAY_WW_LANE=1 appconfMIC_INPUT_GAIN=1 appconfARRAY_AGC_GAIN_SCALE=10 appconfARRAY_WW_LANE_GAIN=1)
     add_fw_check(fw_check_t0_beam_slow_steer 0 2 0)
     target_compile_definitions(fw_check_t0_beam_slow_steer PRIVATE
         appconfARRAY_FAST_ACQUISITION=0 appconfARRAY_STEER_GATE_FAST=0)
@@ -177,7 +177,7 @@ if(FW_CHECK_AVAILABLE)
           target_include_directories(${NAME} PRIVATE ${FW_CHECK_INCLUDES})
           target_compile_definitions(${NAME} PRIVATE ${FW_CHECK_DEFS}
               THIS_XCORE_TILE=0 appconfARRAY_FRONTEND_MODE=2 appconfAUDIO_PIPELINE_SKIP_NS=${SKIP_NS}
-              appconfARRAY_WW_LANE=${WW} appconfARRAY_OUTPUT_GAIN=${LVL})
+              appconfARRAY_WW_LANE=${WW} appconfARRAY_WW_LANE_GAIN=${LVL})
           target_compile_options(${NAME} PRIVATE ${FW_CHECK_FLAGS})
           add_test(NAME ${NAME} COMMAND ${NAME})
         endforeach()

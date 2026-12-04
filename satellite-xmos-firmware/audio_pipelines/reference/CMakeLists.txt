@@ -149,7 +149,12 @@ option(SAT1_ARRAY_DEV_BYPASS_IC
 option(SAT1_ARRAY_FAST_ACQUISITION
     "Beam builds: fast beam acquisition at the start of each talk spurt, steering gated by a fast VNR" ON)
 option(SAT1_ARRAY_FRONTEND_HEADROOM
-    "Four-mic builds: apply the fixed x10 mic gain after the front end (to the AGC range and lane 1) instead of before AEC, so near-field speech is not clipped at the input" ON)
+    "Four-mic builds: take the microphones at x1 and scale the AGC gain range by 10 instead of the fixed x10 input gain, so near-field speech is not clipped before AEC" ON)
+set(SAT1_ARRAY_WW_LANE_GAIN "1" CACHE STRING
+    "Four-mic builds: lane 1 (wake word) gain after NS. 1 = v1.0.3 level (ESPHome gain_factor 6); 10 = x10-input level")
+if(NOT SAT1_ARRAY_WW_LANE_GAIN MATCHES "^([1-9]|[1-5][0-9]|6[0-4])$")
+    message(FATAL_ERROR "SAT1_ARRAY_WW_LANE_GAIN must be an integer in [1, 64]")
+endif()
 if(NOT SAT1_ARRAY_DEV_FIXED_BEAM MATCHES "^(-1|[0-7])$")
     message(FATAL_ERROR "SAT1_ARRAY_DEV_FIXED_BEAM must be -1 or a beam index in [0, 7]")
 endif()
@@ -209,7 +214,8 @@ function(fph_add_fixed_delay_array_pipeline NAME ALIAS FRONTEND_MODE)
             appconfARRAY_FAST_ACQUISITION=$<BOOL:${SAT1_ARRAY_FAST_ACQUISITION}>
             appconfARRAY_STEER_GATE_FAST=$<BOOL:${SAT1_ARRAY_FAST_ACQUISITION}>
             appconfMIC_INPUT_GAIN=$<IF:$<BOOL:${SAT1_ARRAY_FRONTEND_HEADROOM}>,1,10>
-            appconfARRAY_OUTPUT_GAIN=$<IF:$<BOOL:${SAT1_ARRAY_FRONTEND_HEADROOM}>,10,1>
+            appconfARRAY_AGC_GAIN_SCALE=$<IF:$<BOOL:${SAT1_ARRAY_FRONTEND_HEADROOM}>,10,1>
+            appconfARRAY_WW_LANE_GAIN=${SAT1_ARRAY_WW_LANE_GAIN}
             ${ARGN}
     )
     if(FRONTEND_MODE EQUAL 2)

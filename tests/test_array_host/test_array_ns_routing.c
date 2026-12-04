@@ -22,7 +22,7 @@ static int32_t ww_lane_expected(int32_t v)
 #if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI && !appconfAUDIO_PIPELINE_SKIP_NS
     v /= 2;   /* the stub NS above */
 #endif
-    const int64_t g = (int64_t)v * appconfARRAY_OUTPUT_GAIN;
+    const int64_t g = (int64_t)v * appconfARRAY_WW_LANE_GAIN;
     return g > INT32_MAX ? INT32_MAX : (g < INT32_MIN ? INT32_MIN : (int32_t)g);
 }
 
@@ -74,7 +74,7 @@ int main(void)
             return 1;
         }
     }
-    /* Output gain saturates instead of wrapping. */
+    /* Lane gain saturates instead of wrapping. */
     {
         int32_t v[ARRAY_FRAME_ADVANCE] = {0};
         v[0] = INT32_MAX / 3; v[1] = INT32_MIN / 3; v[2] = -7; v[3] = INT32_MAX; v[4] = INT32_MIN;
