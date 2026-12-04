@@ -70,6 +70,7 @@ static void test_output_vnr(void)
     assert(voice_ic_init(ic, &vnr) == 0);
     vnr_feature_state_init(&expected_features);
     float_s32_t expected = f32_to_float_s32(0.5);
+    float_s32_t expected_fast = f32_to_float_s32(0.0);
     for (unsigned frame = 0; frame < 8; ++frame) {
         fill_frame(frame);
         ic_filter(ic, y[0], y[1], output[0]);
@@ -83,6 +84,9 @@ static void test_output_vnr(void)
         expected = float_s32_ema(expected, prediction, ic->vnr_pred_state.pred_alpha_q30);
         assert(vnr.output_vnr_pred.mant == expected.mant);
         assert(vnr.output_vnr_pred.exp == expected.exp);
+        expected_fast = float_s32_ema(expected_fast, prediction, VOICE_FAST_VNR_ALPHA_Q30);
+        assert(vnr.output_vnr_fast.mant == expected_fast.mant);
+        assert(vnr.output_vnr_fast.exp == expected_fast.exp);
         assert(vnr.input_vnr_pred.mant == ic->vnr_pred_state.input_vnr_pred.mant);
         assert(vnr.input_vnr_pred.exp == ic->vnr_pred_state.input_vnr_pred.exp);
         ic_adapt(ic);
