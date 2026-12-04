@@ -207,6 +207,13 @@ VARIANT_SETS = {
         "C_bf": {"args": ["mode=beam", "acq=1", "gate=fast", "gain=1", "out_gain=10"], "trim": 1.0},
         "D_wwomni": {"args": ["mode=beam", "lane1=omni", "gain=1", "out_gain=10"], "trim": 1.0},
     },
+    # Lane-1 level contract with front-end headroom: lane 1 at the v1.0.3 level
+    # (no x10 after NS; AGC lane unchanged), which is what ESPHome's
+    # micro_wake_word gain_factor 6 was tuned for. Same grid as v2.
+    "v3": {
+        "C_bf_l1": {"args": ["mode=beam", "acq=1", "gate=fast", "gain=1", "out_gain=1"], "trim": 1.0},
+        "D_wwomni_l1": {"args": ["mode=beam", "lane1=omni", "gain=1", "out_gain=1"], "trim": 1.0},
+    },
 }
 
 if __name__ == "__main__":

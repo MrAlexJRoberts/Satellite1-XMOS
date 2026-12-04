@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
   if (!fin || !fvad || !fout) { fprintf(stderr, "bad files\n"); return 2; }
 
   const double gain = argf(argc, argv, "gain", 10.0);
-  // Output gain on lane 1 after NS (firmware appconfARRAY_OUTPUT_GAIN), saturating.
+  // Lane-1 gain after NS (firmware appconfARRAY_WW_LANE_GAIN), saturating.
   const double out_gain = argf(argc, argv, "out_gain", 1.0);
   long in_clipped = 0, in_total = 0;
   const int use_ic = (int) argf(argc, argv, "ic", 1);

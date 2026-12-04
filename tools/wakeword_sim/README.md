@@ -38,7 +38,7 @@ local SNR at one microphone (logistic, centre +2 dB, 2.5 dB scale), delayed 2
 frames for the feature patch. The IC adapts on its IC-rate EMA (0.97) exactly
 as the pipeline does.
 
-## Variants (`--set cand2`)
+## Variants (`--set cand2`, before front-end headroom)
 
 | Name | Front end for lane 1 | Lane level |
 |---|---|---|
@@ -79,6 +79,56 @@ average probability):
   ESPHome's int16 clamp clipped 2.4% of lane samples at 0.15 m / 70 dB with
   the +20 dB lane, and detection there was still 100%.
 * A near-field-specific regression was **not** reproduced.
+
+## Front-end headroom and the lane-1 level (`--set v2`, `--set v3`)
+
+`results/results_v2.json` and `results/results_v3.json`: 288 scenes per
+variant (as above plus a third effort, 78 dB SPL at 1 m). Summary tables:
+`results/summary_v2_v3.txt`.
+
+| Name | Input gain | Lane 1 after NS | Front end |
+|---|---|---|---|
+| `A_stock_g1` | ×1 | v1.0.3 level | stock 2-mic topology |
+| `B_nov25` | ×10 before AEC | ×10 level | 25 Nov beam build, slow gate |
+| `C_bf` | ×1 (headroom) | ×10 | beam, fast acquisition + fast gate |
+| `D_wwomni` | ×1 (headroom) | ×10 | omni lane with its own NS |
+| `C_bf_l1` | ×1 (headroom) | ×1 (v1.0.3 level) | as C — **branch default** |
+| `D_wwomni_l1` | ×1 (headroom) | ×1 (v1.0.3 level) | as D — **branch default** |
+
+| Variant | Detected (288) | ≥ 2 m (96) | 0.15–0.25 m at 78 dB (32) | ESPHome int16 clipping, mean / max |
+|---|---|---|---|---|
+| A_stock_g1 | 288 | 96 | 32 | 0.00% / 0.1% |
+| B_nov25 | 278 | 90 | 32 | 1.04% / 23.7% |
+| C_bf | 287 | 95 | 32 | 0.94% / 24.5% |
+| D_wwomni | 272 | 96 | 16 | 4.27% / 27.3% |
+| C_bf_l1 | 286 | 94 | 32 | 0.00% / 0.0% |
+| D_wwomni_l1 | 288 | 96 | 32 | 0.01% / 0.3% |
+
+Paired over the same 288 scenes (exact McNemar on detections, Wilcoxon on
+average probability):
+
+* Lane 1 at ×10 makes loud near-field speech clip in ESPHome's conversion
+  (gain_factor 6, int16): the omni lane missed 16 of 32 scenes at
+  0.15–0.25 m / 78 dB. D_wwomni_l1 vs D_wwomni: 16 gained, 0 lost
+  (p = 3·10⁻⁵), average probability +0.026 (p = 7·10⁻⁵).
+* For the beam lane the level made no measurable difference: C_bf_l1 vs
+  C_bf 0 gained, 1 lost (p = 1), probability −0.0003 (p = 0.97); the one
+  scene is 3 m, 60 dB, TV-like interferer.
+* Fast acquisition (C vs B_nov25): 9 gained, 0 lost (p = 0.004); the selector
+  reached the talker's beam in 135/144 changed-direction scenes, median
+  165 ms and p90 225 ms after phrase onset (B_nov25: 38/144, median 615 ms).
+* D_wwomni_l1 vs stock: no detection difference, probability +0.005
+  (p = 0.005); vs C_bf_l1: 2 gained, 0 lost (p = 0.5), +0.0065 (p = 0.001).
+
+Hence the branch default: input ×1 with the AGC gain range scaled by 10
+(lane 0 unchanged), and lane 1 at the v1.0.3 level that ESPHome's
+gain_factor 6 was tuned for (`SAT1_ARRAY_WW_LANE_GAIN=1`; 10 gives the
+×10-input level for hardware A/B tests). Input clipping itself (×10 before
+AEC, `SIM_REPORT_CLIP=1`, `results/input_clipping_78dB.txt`): at 78 dB,
+1277–1711 clipped input samples per run at 0.05 m and 625–762 at 0.15 m with
+×10, none with ×1. In this bench that input clipping did not cost detections
+by itself; it is non-linear distortion ahead of the echo canceller, which
+the bench does not exercise (no playback).
 
 ## What this does not show
 

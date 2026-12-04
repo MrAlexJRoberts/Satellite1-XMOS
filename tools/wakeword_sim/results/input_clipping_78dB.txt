@@ -1,0 +1,21 @@
+# Input clipping (samples at the input saturation point, all 4 mics, whole run incl. background)
+# wakeexp.py --set v2 --az1 10 --daz 0 --vars v0 --efforts 78 --noise quiet, SIM_REPORT_CLIP=1
+# order per distance: A_stock_g1, B_nov25 (x10 input), C_bf (x1), D_wwomni (x1); each for 2 phrases
+dist 0.05 m:
+input_clipped 0 of 601920
+input_clipped 0 of 623040
+input_clipped 1711 of 601920
+input_clipped 1277 of 623040
+input_clipped 0 of 601920
+input_clipped 0 of 623040
+input_clipped 0 of 601920
+input_clipped 0 of 623040
+dist 0.15 m:
+input_clipped 0 of 601920
+input_clipped 0 of 623040
+input_clipped 625 of 601920
+input_clipped 762 of 623040
+input_clipped 0 of 601920
+input_clipped 0 of 623040
+input_clipped 0 of 601920
+input_clipped 0 of 623040
