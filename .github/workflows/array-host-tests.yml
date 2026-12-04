@@ -20,6 +20,9 @@ on:
       - '.github/workflows/array-host-tests.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   array-host-tests:
     name: Build & run array host tests

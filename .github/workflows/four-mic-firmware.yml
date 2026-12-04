@@ -1,0 +1,210 @@
+# Experimental four-mic firmware: test, build both variants, stage artifacts.
+#
+#   satellite1_firmware_fixed_delay_4mic_bf         beam front end, steered wake-word lane
+#   satellite1_firmware_fixed_delay_4mic_bf_wwomni  same, wake-word lane from all four mics
+#
+# Run it from the Actions tab ("Four-mic firmware" > Run workflow > pick the
+# branch), or push to a dev/** branch. It never publishes a release, never
+# pushes, and never flashes anything: the results are workflow artifacts.
+#
+# Versions are computed from the commit (tools/ci/four_mic_version.py): the
+# XMOS version bytes, file names, checksums, build-manifest.json and the
+# ESPHome snippet in the artifact all come from the same build.
+
+name: Four-mic firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_simulation:
+        description: "Also run a short wake-word simulation smoke test (about 5 minutes)"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - "dev/**"
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+
+permissions:
+  contents: read
+
+# "shell: bash" runs steps with -eo pipefail (the implicit default is bash -e
+# without pipefail), so "build | tee build.log" fails when the build fails.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: four-mic-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCORE_BUILDER: "ghcr.io/xmos/xcore_builder:v3.1"
+  TARGETS: "satellite1_firmware_fixed_delay_4mic_bf satellite1_firmware_fixed_delay_4mic_bf_wwomni"
+
+jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Workflow static checks
+        run: |
+          python -m pip install --quiet pytest pyyaml
+          python tools/ci/check_workflows.py --root . --require-dispatch .github/workflows/four-mic-firmware.yml .github/workflows/array-host-tests.yml
+
+      - name: Version script and staging script tests
+        run: python -m pytest -q tests/test_ci_scripts 2>&1 | tee ci-scripts-tests.txt
+
+      - name: Array host tests (selector, beams, AEC 4Yx1X/2Yx2X, lane routing, firmware type checks)
+        run: |
+          cmake -S tests/test_array_host -B build-host/array -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host/array -j 2>&1 | tee array-host-build.txt
+          ctest --test-dir build-host/array --output-on-failure 2>&1 | tee array-host-tests.txt
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-test-results
+          path: |
+            ci-scripts-tests.txt
+            array-host-build.txt
+            array-host-tests.txt
+          if-no-files-found: warn
+
+  build:
+    name: Build both variants
+    needs: host-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: "Checkout (full history: the version counts commits)"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Compute version
+        id: version
+        run: |
+          python3 tools/ci/four_mic_version.py --json | tee "$RUNNER_TEMP/version.json"
+          # Writes firmware_version.txt and git_describe.txt for versioning.py.
+          python3 tools/ci/four_mic_version.py --write
+          version="$(jq -r .version "$RUNNER_TEMP/version.json")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "short=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Pull XCORE builder
+        run: docker pull "$XCORE_BUILDER"
+
+      - name: Build
+        id: build
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -w /ws -v "$GITHUB_WORKSPACE:/ws" "$XCORE_BUILDER" \
+            bash -l tools/ci/build_firmware.sh tools/ci/firmwares_four_mic.txt 2>&1 | tee build.log
+
+      - name: Explain a failed build
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          {
+            echo "## Build failed"
+            echo
+            echo "First compiler/linker errors:"
+            echo '```'
+            grep -nE "(error|Error|ERROR)[: ]" build.log | head -40 || true
+            echo '```'
+            echo "Last lines of the log:"
+            echo '```'
+            tail -60 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stage artifacts (versioned names, MD5, SHA-256, manifest, ESPHome snippets)
+        run: |
+          python3 tools/ci/stage_four_mic_artifacts.py \
+            --dist dist --out release \
+            --version-info "$RUNNER_TEMP/version.json" \
+            --version-header satellite-xmos-firmware/src/version.h \
+            --build-log build.log \
+            --builder-image "$XCORE_BUILDER" \
+            --cmake-cache build_SATELLITE1/CMakeCache.txt \
+            --targets $TARGETS
+          cp build.log release/build.log
+          cp "$RUNNER_TEMP/version.json" release/version.json
+
+      - name: Verify staged checksums
+        working-directory: release
+        run: sha256sum -c SHA256SUMS
+
+      - name: Summary
+        run: |
+          {
+            echo "## Four-mic firmware ${{ steps.version.outputs.version }} (${{ steps.version.outputs.short }})"
+            echo
+            echo "| Variant | Factory image | SHA-256 | Tile 0 memory used | Tile 1 memory used |"
+            echo "| --- | --- | --- | --- | --- |"
+            jq -r '.variants | to_entries[] | "| \(.key) | \(.value.files.factory.name) | `\(.value.files.factory.sha256)` | \(.value.resources["tile[0]"].memory.used // "n/a") | \(.value.resources["tile[1]"].memory.used // "n/a") |"' release/build-manifest.json
+            echo
+            echo "Download the artifact \`four-mic-firmware-${{ steps.version.outputs.version }}\`."
+            echo "Real-time margin is not checked at build time: check the XMOS diagnostics on a device."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-mic-firmware-${{ steps.version.outputs.version }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-mic-build-log
+          path: build.log
+          if-no-files-found: ignore
+
+  simulation:
+    name: Wake-word simulation smoke test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_simulation }}
+    needs: host-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python packages
+        run: python -m pip install --quiet numpy scipy
+      - name: Build the bench
+        run: bash tools/wakeword_sim/setup.sh
+      - name: Run a 16-scene slice
+        working-directory: tools/wakeword_sim
+        run: |
+          python -I wakeexp.py --set v2 --dists 0.25,1 --az1 10 --daz 0,180 --vars v0 \
+            --efforts 70 --noise quiet,tv --out results/ci_smoke.json
+          python -I summ.py results/ci_smoke.json noise | tee results/ci_smoke.txt
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: wakeword-simulation-smoke
+          path: tools/wakeword_sim/results/ci_smoke.*

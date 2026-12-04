@@ -1,0 +1,7 @@
+# Version scheme for the experimental four-mic builds (tools/ci/four_mic_version.py).
+# base:   the upstream release line the four-mic code derives from (v1.1.0-alpha.1)
+# anchor: the four-mic development base on ChristianKuehnel/Satellite1-XMOS develop
+# A build of commit C is versioned  <base>-dev.<N>,  N = commits from anchor to C (1..99).
+# The five version bytes the XMOS reports (DFU GET_VERSION) are then [1, 1, 0, 4, N].
+base = v1.1.0
+anchor = 57d883101e8e85a0c52775d907c4de2f71a01195
