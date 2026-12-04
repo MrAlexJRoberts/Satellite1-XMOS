@@ -36,15 +36,20 @@
 #define DEVICE_STATUS_READY_REGISTER_IDX   0
 #define DEVICE_STATUS_READY_VALUE          1
 
-static int32_t mic_gain_10x(int32_t sample)
+/* Fixed microphone gain applied before any processing (x10 since upstream
+ * 4757213). Pipelines that apply the gain after their front end instead set
+ * appconfMIC_INPUT_GAIN=1 (four-mic front-end headroom, see app_conf.h). */
+_Static_assert(appconfMIC_INPUT_GAIN >= 1 && appconfMIC_INPUT_GAIN <= 64, "invalid appconfMIC_INPUT_GAIN");
+
+static int32_t mic_input_gain(int32_t sample)
 {
-    if (sample > INT32_MAX / 10) {
+    if (sample > INT32_MAX / appconfMIC_INPUT_GAIN) {
         return INT32_MAX;
     }
-    if (sample < INT32_MIN / 10) {
+    if (sample < INT32_MIN / appconfMIC_INPUT_GAIN) {
         return INT32_MIN;
     }
-    return sample * 10;
+    return sample * appconfMIC_INPUT_GAIN;
 }
 
 #if ON_TILE(SPEAKER_PIPELINE_TILE_NO)
@@ -188,10 +193,14 @@ void audio_pipeline_input(void *input_app_data,
                       frame_count,
                       portMAX_DELAY);
 
+#if appconfMIC_INPUT_GAIN != 1
     int32_t *mic_samples = (int32_t *)mic_ptr;
     for (size_t i = 0; i < appconfAUDIO_PIPELINE_MIC_CHANNELS * frame_count; ++i) {
-        mic_samples[i] = mic_gain_10x(mic_samples[i]);
+        mic_samples[i] = mic_input_gain(mic_samples[i]);
     }
+#else
+    (void) mic_input_gain;
+#endif
 
 }
 

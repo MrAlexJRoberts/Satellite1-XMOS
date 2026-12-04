@@ -72,13 +72,16 @@
 #if appconfARRAY_WW_LANE != ARRAY_WW_LANE_FRONTEND && appconfARRAY_WW_LANE != ARRAY_WW_LANE_OMNI
 #error "invalid appconfARRAY_WW_LANE"
 #endif
-/* Lane 1 level contract. The fixed x10 microphone gain (main.c, +20 dB, added
- * after v1.0.3) reaches lane 1 unchanged because lane 1 has no AGC, so the
- * ESPHome micro_wake_word gain_factor tuned for v1.0.3 then has 20 dB less
- * headroom before its int16 clamp. 1 = scale lane 1 by 1/10 (v1.0.3 level). */
-#ifndef appconfARRAY_WW_LANE_STOCK_LEVEL
-#define appconfARRAY_WW_LANE_STOCK_LEVEL 0
+/* Front-end headroom. With appconfMIC_INPUT_GAIN = 1 the microphones enter AEC,
+ * beamforming, IC and NS at converter level, so loud near-field speech is not
+ * clipped before the echo canceller (AEC/IC/NS/VNR work in block floating point
+ * and are level-independent). The gain the input no longer gets is applied
+ * here instead: to lane 1 after NS (saturating), and to the AGC's initial and
+ * maximum gain, so both lanes keep the levels the x10 input gave them. */
+#ifndef appconfARRAY_OUTPUT_GAIN
+#define appconfARRAY_OUTPUT_GAIN 1
 #endif
+_Static_assert(appconfARRAY_OUTPUT_GAIN >= 1 && appconfARRAY_OUTPUT_GAIN <= 64, "invalid appconfARRAY_OUTPUT_GAIN");
 
 _Static_assert(appconfARRAY_DEV_FIXED_BEAM >= -1 &&
                appconfARRAY_DEV_FIXED_BEAM < ARRAY_BEAM_COUNT, "invalid fixed beam index");
@@ -184,16 +187,17 @@ static inline void array_ww_lane_omni_capture(frame_data_t *frame)
     }
 }
 
-/* Lane 1 x 1/10 with rounding (0x1999999A = 2^32 / 10). */
-static inline void array_ww_lane_stock_level(int32_t *lane)
+/* Saturating integer gain for an output lane. */
+static inline void array_lane_gain(int32_t *lane, int32_t gain)
 {
     for (unsigned i = 0; i < ARRAY_FRAME_ADVANCE; i++) {
-        lane[i] = (int32_t)(((int64_t)lane[i] * 0x1999999A + 0x80000000LL) >> 32);
+        const int64_t v = (int64_t)lane[i] * gain;
+        lane[i] = v > INT32_MAX ? INT32_MAX : (v < INT32_MIN ? INT32_MIN : (int32_t)v);
     }
 }
 
 /* Finish I2S lane 1 after array_process_ns_frame(): the omni lane gets its
- * own NS (ww_state, unused otherwise), then the optional level contract. */
+ * own NS (ww_state, unused otherwise), then the output gain. */
 static inline void array_finish_ww_lane(ns_state_t *ww_state, frame_data_t *frame)
 {
 #if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI && !appconfAUDIO_PIPELINE_SKIP_NS
@@ -203,8 +207,8 @@ static inline void array_finish_ww_lane(ns_state_t *ww_state, frame_data_t *fram
 #else
     (void)ww_state;
 #endif
-#if appconfARRAY_WW_LANE_STOCK_LEVEL
-    array_ww_lane_stock_level(frame->aec_reference_audio_samples[1]);
+#if appconfARRAY_OUTPUT_GAIN != 1
+    array_lane_gain(frame->aec_reference_audio_samples[1], appconfARRAY_OUTPUT_GAIN);
 #endif
 }
 

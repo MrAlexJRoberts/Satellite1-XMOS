@@ -102,6 +102,11 @@ static void make_speaker(double *L, double *R, int n, int decorrelated)
     }
 }
 
+/* Scales the microphone signal (echo and near-end noise alike), to check that
+ * the AEC behaves the same at the converter level as at +20 dB (front-end
+ * headroom: the fixed x10 mic gain applied after the front end). */
+static double g_mic_scale = 1.0;
+
 static int32_t to_q31(double v)
 {
     if (v > 0.999999) v = 0.999999;
@@ -164,7 +169,7 @@ static result_t run(drive_t drive, int decorrelated, guarded_aec_t *g, guarded_a
                     acc += rir[m][k] * drive_sig[n - k];
                 }
                 acc += 1e-4 * rand_uniform();     /* -80 dBFS near-end noise */
-                y_frame[m][i] = to_q31(acc);
+                y_frame[m][i] = to_q31(acc * g_mic_scale);
             }
 #if (AEC_MAX_X_CHANNELS == 2)
             x_frame[0][i] = to_q31(L[n]);
@@ -268,6 +273,23 @@ int main(void)
         }
     }
     failures += !r.canary_ok;
+
+    /* Level independence: the same scene with the microphones 20 dB lower
+     * (no fixed x10 input gain) must reach the same ERLE within 1 dB. */
+    {
+        const result_t ref = r;
+        g_mic_scale = 0.1;
+        result_t low = run(DRIVE_DOWNMIX, 1, g, NULL, &lib_mismatches);
+        g_mic_scale = 1.0;
+        print_result("same, microphones 20 dB lower", &low);
+        for (int m = 0; m < AEC_MAX_Y_CHANNELS; m++) {
+            if (!(fabs(low.erle_db[m] - ref.erle_db[m]) < 1.0)) {
+                printf("  FAIL: ch%d ERLE %.1f dB at -20 dB vs %.1f dB\n", m, low.erle_db[m], ref.erle_db[m]);
+                failures++;
+            }
+        }
+        failures += !low.canary_ok;
+    }
 
 #if (AEC_MAX_X_CHANNELS == 1)
     /* Left-only amplifier mode with mono content (TTS, most announcements):

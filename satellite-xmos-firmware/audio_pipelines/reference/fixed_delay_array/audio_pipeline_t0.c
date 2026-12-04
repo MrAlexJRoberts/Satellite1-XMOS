@@ -505,7 +505,17 @@ static void initialize_pipeline_stages(void)
     ns_init(&ns_ww_stage_state.state);
 #endif
 
-    agc_init(&agc_stage_state.state, &AGC_PROFILE_ASR);
+    {
+        /* Lane 0 keeps its overall gain range when the input gain moves behind
+         * the front end (appconfARRAY_OUTPUT_GAIN); identical to the ASR
+         * profile otherwise. */
+        agc_config_t agc_config = AGC_PROFILE_ASR;
+#if appconfARRAY_OUTPUT_GAIN != 1
+        agc_config.gain = f32_to_float_s32(float_s32_to_float(agc_config.gain) * appconfARRAY_OUTPUT_GAIN);
+        agc_config.max_gain = f32_to_float_s32(float_s32_to_float(agc_config.max_gain) * appconfARRAY_OUTPUT_GAIN);
+#endif
+        agc_init(&agc_stage_state.state, &agc_config);
+    }
     agc_stage_state.md.aec_ref_power = AGC_META_DATA_NO_AEC;
     agc_stage_state.md.aec_corr_factor = AGC_META_DATA_NO_AEC;
 }

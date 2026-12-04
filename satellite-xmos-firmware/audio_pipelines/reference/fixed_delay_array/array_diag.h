@@ -43,7 +43,7 @@ typedef struct __attribute__((packed)) {
     uint32_t frames;                 /* tile 0 frames processed */
     uint32_t switch_count;           /* pair/beam changes since boot */
 
-    int16_t  raw_rms_cdb[ARRAY_MIC_COUNT];   /* after the fixed 10x gain, before AEC */
+    int16_t  raw_rms_cdb[ARRAY_MIC_COUNT];   /* after the fixed input gain (appconfMIC_INPUT_GAIN), before AEC */
     int16_t  raw_peak_cdb[ARRAY_MIC_COUNT];  /* since the previous read */
     uint32_t raw_clip_count[ARRAY_MIC_COUNT];/* cumulative samples at >= -0.009 dBFS */
     int16_t  aec_rms_cdb[ARRAY_MIC_COUNT];   /* AEC outputs */

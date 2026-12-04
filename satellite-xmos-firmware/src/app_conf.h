@@ -50,6 +50,16 @@
 #define appconfAUDIO_PIPELINE_OUT_IDX_AGC       0
 #define appconfAUDIO_PIPELINE_OUT_IDX_NS        (appconfAUDIO_PIPELINE_PROC_CHANNELS + 1)
 
+/* Fixed gain applied to every microphone sample before processing (main.c).
+ * x10 (+20 dB) is the upstream default. The four-mic pipelines can move it
+ * behind their front end instead (SAT1_ARRAY_FRONTEND_HEADROOM): the input then
+ * keeps the converter's full range, and the pipeline applies
+ * appconfARRAY_OUTPUT_GAIN to its outputs (AGC range, lane 1) so output levels
+ * are unchanged below the old clipping point. */
+#ifndef appconfMIC_INPUT_GAIN
+#define appconfMIC_INPUT_GAIN                   10
+#endif
+
 /* Extra device-control servicers registered by the selected audio pipeline
  * (the array diagnostics servicer in the four-mic builds). */
 #ifndef appconfARRAY_DIAG_SERVICER_COUNT

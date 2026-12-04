@@ -22,10 +22,8 @@ static int32_t ww_lane_expected(int32_t v)
 #if appconfARRAY_WW_LANE == ARRAY_WW_LANE_OMNI && !appconfAUDIO_PIPELINE_SKIP_NS
     v /= 2;   /* the stub NS above */
 #endif
-#if appconfARRAY_WW_LANE_STOCK_LEVEL
-    v = (int32_t)(((int64_t)v * 0x1999999A + 0x80000000LL) >> 32);
-#endif
-    return v;
+    const int64_t g = (int64_t)v * appconfARRAY_OUTPUT_GAIN;
+    return g > INT32_MAX ? INT32_MAX : (g < INT32_MIN ? INT32_MIN : (int32_t)g);
 }
 
 int main(void)
@@ -76,21 +74,15 @@ int main(void)
             return 1;
         }
     }
-#if appconfARRAY_WW_LANE_STOCK_LEVEL
-    /* Level contract: exact 1/10 on representative values, full range safe. */
+    /* Output gain saturates instead of wrapping. */
     {
-        static const int32_t in[] = { 0, 10, -10, 1000000000, -1000000000, INT32_MAX, INT32_MIN, 5, -5 };
-        static const int32_t out[] = { 0, 1, -1, 100000000, -100000000, 214748365, -214748365, 1, -1 };
         int32_t v[ARRAY_FRAME_ADVANCE] = {0};
-        for (unsigned k = 0; k < sizeof(in) / sizeof(in[0]); k++) v[k] = in[k];
-        array_ww_lane_stock_level(v);
-        for (unsigned k = 0; k < sizeof(in) / sizeof(in[0]); k++) {
-            if (v[k] != out[k]) {
-                fprintf(stderr, "stock level: %d -> %d, expected %d\n", (int)in[k], (int)v[k], (int)out[k]);
-                return 1;
-            }
+        v[0] = INT32_MAX / 3; v[1] = INT32_MIN / 3; v[2] = -7; v[3] = INT32_MAX; v[4] = INT32_MIN;
+        array_lane_gain(v, 10);
+        if (v[0] != INT32_MAX || v[1] != INT32_MIN || v[2] != -70 || v[3] != INT32_MAX || v[4] != INT32_MIN) {
+            fprintf(stderr, "lane gain does not saturate correctly\n");
+            return 1;
         }
     }
-#endif
     return 0;
 }
