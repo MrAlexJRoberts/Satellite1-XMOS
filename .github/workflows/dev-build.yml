@@ -103,6 +103,33 @@ jobs:
             exit 1
           fi
 
+      - name: Write build manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DESCRIBE: ${{ steps.version.outputs.describe }}
+          TAG: ${{ steps.version.outputs.tag }}
+          DATE: ${{ steps.version.outputs.date }}
+        run: |
+          set -euo pipefail
+          # One machine-readable record per build: what was built, from which
+          # commit, and the checksums the ESPHome memory_flasher / users verify.
+          files="$(for b in assets/*.bin; do
+              bn="$(basename "$b")"
+              jq -n --arg name "$bn" --argjson bytes "$(stat -c%s "$b")" \
+                    --arg sha256 "$(cut -d' ' -f1 "assets/$bn.sha256")" \
+                    --arg md5 "$(cat "assets/${bn%.bin}.md5")" \
+                    '{name:$name, bytes:$bytes, sha256:$sha256, md5:$md5}'
+            done | jq -s .)"
+          options="$(grep -h -E '^(SAT1_ARRAY_|ENABLE_ALL_FFVA_PIPELINES)' build_SATELLITE1/CMakeCache.txt 2>/dev/null \
+                     | jq -R -s 'split("\n") | map(select(length>0))')"
+          jq -n --arg version "$VERSION" --arg describe "$DESCRIBE" --arg tag "$TAG" \
+                --arg commit "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg built "$DATE" \
+                --arg builder "$XCORE_BUILDER" --argjson files "$files" --argjson cmake "${options:-[]}" \
+                '{version:$version, git_describe:$describe, tag:$tag, commit:$commit, ref:$ref,
+                  built_utc:$built, builder_image:$builder, cmake_options:$cmake, files:$files}' \
+            > assets/build-manifest.json
+          cat assets/build-manifest.json
+
       - name: Upload build assets
         uses: actions/upload-artifact@v4
         with:

@@ -154,7 +154,7 @@ publish_assets_to_release() {
         [ -f "$f" ] || continue
         base="$(basename "$f")"
         case "$base" in
-            *.bin|*.sha256|*.md5)
+            *.bin|*.sha256|*.md5|build-manifest.json)
                 upload_asset "$release_id" "$base" "$f"
                 ;;
         esac

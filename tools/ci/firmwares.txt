@@ -5,3 +5,4 @@ satellite1_fixed    satellite1_firmware_fixed_delay         No  SATELLITE1  xmos
 satellite1_bypass   satellite1_firmware_bypass              No  SATELLITE1  xmos_cmake_toolchain/xs3a.cmake
 satellite1_4mic     satellite1_firmware_fixed_delay_4mic    No  SATELLITE1  xmos_cmake_toolchain/xs3a.cmake
 satellite1_4mic_bf  satellite1_firmware_fixed_delay_4mic_bf No  SATELLITE1  xmos_cmake_toolchain/xs3a.cmake
+satellite1_4mic_bf_wwomni  satellite1_firmware_fixed_delay_4mic_bf_wwomni No  SATELLITE1  xmos_cmake_toolchain/xs3a.cmake

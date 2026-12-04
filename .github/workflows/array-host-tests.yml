@@ -1,0 +1,38 @@
+name: Array Host Tests
+
+# Host build of the four-mic array code (selector, beamformer, AEC channel
+# configurations, NS/lane routing, firmware type-checks). No XTC toolchain:
+# proves C correctness, not xcore timing or memory fit.
+
+on:
+  push:
+    branches: [main, develop, "dev/**"]
+    paths:
+      - 'satellite-xmos-firmware/audio_pipelines/**'
+      - 'tests/test_array_host/**'
+      - 'tools/build_array_host.sh'
+      - '.github/workflows/array-host-tests.yml'
+  pull_request:
+    paths:
+      - 'satellite-xmos-firmware/audio_pipelines/**'
+      - 'tests/test_array_host/**'
+      - 'tools/build_array_host.sh'
+      - '.github/workflows/array-host-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  array-host-tests:
+    name: Build & run array host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure
+        run: cmake -S tests/test_array_host -B build-host/array -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-host/array -j
+      - name: Test
+        run: ctest --test-dir build-host/array --output-on-failure
