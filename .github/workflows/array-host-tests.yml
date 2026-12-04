@@ -1,4 +1,4 @@
-﻿name: Array Host Tests
+name: Array Host Tests
 
 # Host build of the four-mic array code (selector, beamformer, AEC channel
 # configurations, NS/lane routing, firmware type-checks). No XTC toolchain:

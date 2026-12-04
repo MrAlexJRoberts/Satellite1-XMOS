@@ -1,4 +1,4 @@
-﻿# Experimental four-mic firmware: test, build both variants, stage artifacts.
+# Experimental four-mic firmware: test, build both variants, stage artifacts.
 #
 #   satellite1_firmware_fixed_delay_4mic_bf         beam front end, steered wake-word lane
 #   satellite1_firmware_fixed_delay_4mic_bf_wwomni  same, wake-word lane from all four mics
