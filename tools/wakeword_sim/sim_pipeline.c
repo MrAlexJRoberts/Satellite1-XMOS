@@ -13,6 +13,7 @@
 //   alpha=0.95 margin=1.5 confirm=10 dwell=34 gate_raw=0
 //   acq=0 acq_idle=40 acq_alpha=0.7 acq_margin=1.0 acq_confirm=3 acq_len=20 (fast initial acquisition)
 //   gate=slow|fast gate_alpha=0.6 vnr_lag=2   (steering gate: IC-rate VNR EMA, or a fast EMA)
+//   gain=10 out_gain=1   (input gain before the front end; lane-1 gain after NS, saturating)
 //   lane1=beam|omni   (wake-word lane source: steered path or 4-mic sum without IC)
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,9 @@ int main(int argc, char **argv) {
   if (!fin || !fvad || !fout) { fprintf(stderr, "bad files\n"); return 2; }
 
   const double gain = argf(argc, argv, "gain", 10.0);
+  // Output gain on lane 1 after NS (firmware appconfARRAY_OUTPUT_GAIN), saturating.
+  const double out_gain = argf(argc, argv, "out_gain", 1.0);
+  long in_clipped = 0, in_total = 0;
   const int use_ic = (int) argf(argc, argv, "ic", 1);
   const int use_ns = (int) argf(argc, argv, "ns", 1);
   const double vnr_hi = argf(argc, argv, "vnr_hi", 0.9), vnr_lo = argf(argc, argv, "vnr_lo", 0.1);
@@ -107,7 +111,12 @@ int main(int argc, char **argv) {
     vhist[frame % 64] = vin;
     const uint8_t v = frame >= vnr_lag ? vhist[(frame - vnr_lag) % 64] : 0;
     for (int i = 0; i < N; i++)
-      for (int m = 0; m < 4; m++) mics[m][i] = sat32((double) inbuf[i * 4 + m] * gain * 2147483648.0);
+      for (int m = 0; m < 4; m++) {
+        const double v = (double) inbuf[i * 4 + m] * gain * 2147483648.0;
+        in_clipped += (v >= 2147483647.0 || v <= -2147483648.0);
+        in_total++;
+        mics[m][i] = sat32(v);
+      }
 
     int32_t y[N], x[N], ic_out[N], ns_out[N], omni[N];
     unsigned selected = 0, raw_best = 0;
@@ -149,7 +158,12 @@ int main(int argc, char **argv) {
     else memcpy(ns_out, ns_in, sizeof(ns_out));
 
     float o[N];
-    for (int i = 0; i < N; i++) o[i] = (float) (ns_out[i] / 2147483648.0);
+    for (int i = 0; i < N; i++) {
+      double v = (double) ns_out[i] * out_gain;
+      if (v > 2147483647.0) v = 2147483647.0;
+      if (v < -2147483648.0) v = -2147483648.0;
+      o[i] = (float) (v / 2147483648.0);
+    }
     fwrite(o, sizeof(float), N, fout);
     if (fout0) {
       for (int i = 0; i < N; i++) o[i] = (float) (ic_out[i] / 2147483648.0);
@@ -160,6 +174,7 @@ int main(int argc, char **argv) {
                       beam_mode ? sel.confirm_count : 0u);
     frame++;
   }
+  if (getenv("SIM_REPORT_CLIP")) fprintf(stderr, "input_clipped %ld of %ld\n", in_clipped, in_total);
   fclose(fin); fclose(fvad); fclose(fout);
   if (fout0) fclose(fout0);
   if (flog) fclose(flog);

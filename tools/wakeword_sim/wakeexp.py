@@ -198,6 +198,15 @@ VARIANT_SETS = {
         "D_omni": {"args": ["mode=beam", "lane1=omni"], "trim": 0.1},
         "D_omni_noNS": {"args": ["mode=beam", "lane1=omni", "ns=0"], "trim": 0.1},
     },
+    # Branch defaults after front-end headroom: the x10 mic gain moves behind
+    # the front end (input x1, lane 1 x10 after NS), so lane 1 keeps the
+    # 25 Nov level (trim 1.0) without clipping the input.
+    "v2": {
+        "A_stock_g1": {"args": ["mode=stock2", "gain=1"], "trim": 1.0},
+        "B_nov25": {"args": ["mode=beam"], "trim": 1.0},
+        "C_bf": {"args": ["mode=beam", "acq=1", "gate=fast", "gain=1", "out_gain=10"], "trim": 1.0},
+        "D_wwomni": {"args": ["mode=beam", "lane1=omni", "gain=1", "out_gain=10"], "trim": 1.0},
+    },
 }
 
 if __name__ == "__main__":
