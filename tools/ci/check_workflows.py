@@ -229,10 +229,11 @@ def check_workflow(path: Path, root: Path, require_dispatch: bool) -> Report:
                         or "set -euo pipefail" in script
                     ):
                         rep.err(sw, "'| tee' without pipefail: the default shell (bash -e) ignores a failure before the pipe")
-                for m in PATH_TOKEN.finditer(EXPR.sub("", script)):
+                plain = EXPR.sub("", script)
+                for m in PATH_TOKEN.finditer(plain):
                     p = m.group(1).rstrip(".,;:)")
-                    if any(ch in p for ch in "*?$") or p.endswith("/"):
-                        continue
+                    if any(ch in p for ch in "*?$") or p.endswith("/") or plain[m.end():m.end() + 1] in ("*", "?", "$", "{"):
+                        continue  # glob or variable: not a literal path
                     wd = step.get("working-directory")
                     candidates = [root / p] + ([root / str(wd) / p] if wd else [])
                     if not any(c.exists() for c in candidates):
